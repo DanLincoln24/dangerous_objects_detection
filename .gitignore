@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.ipynb_checkpoints/
+
+OD-WeaponDetection/
+openimages_base/
+
+.DS_Store
+Thumbs.db
+desktop.ini
