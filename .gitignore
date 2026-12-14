@@ -5,9 +5,42 @@ __pycache__/
 venv/
 env/
 .ipynb_checkpoints/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 
-OD-WeaponDetection/
-openimages_base/
+# Datasets, generated scenes, source assets and local caches live in cloud storage.
+/data/
+
+# Downloaded external datasets and annotations.
+/OD-WeaponDetection/
+/openimages_base/
+/coco_captions_train2017.json
+/coco_val2017_annotations.json
+
+# Staging, old pilot results and downloaded review pages.
+/candidate_staging/
+/pilot_*
+/collect_candidates.ps1
+
+# One-off pilot scripts and reports; retain the production pipeline and source loaders.
+/src/assemble_pilot_staging.py
+/src/audit_dense_pilot.py
+/src/compare_blends.py
+/src/generate_synthetic_pilot.py
+/src/prepare_commons_review.py
+/src/render_calibrated_examples.py
+/src/render_pilot_review.py
+/src/search_calculator_layouts.py
+/src/search_commons_assets.py
+/src/search_rotated_layouts.py
+/src/select_coco_caption_desks.py
+/src/select_coco_desks.py
+/reports/pilot_*
+
+# One-off dataset audits, pilot checks and migration scripts.
+/tests/audit_*.py
+/tests/verify_*.py
 
 .DS_Store
 Thumbs.db
