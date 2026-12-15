@@ -3,6 +3,7 @@
 import argparse
 from collections import defaultdict
 import hashlib
+from io import BytesIO
 import json
 import math
 from pathlib import Path
@@ -64,7 +65,7 @@ def copy_image(source, dest):
     repair = source.suffix.lower() in {".jpg", ".jpeg"} and not blob.endswith(b"\xff\xd9")
     try:
         ImageFile.LOAD_TRUNCATED_IMAGES = repair
-        with Image.open(source) as image:
+        with Image.open(BytesIO(blob)) as image:
             image.load()
             if repair and image.format == "JPEG":
                 image.convert("RGB").save(dest, quality=100, subsampling=0)
@@ -96,7 +97,7 @@ def prepare(root, destination):
                 raise FileNotFoundError(f"Нет картинки для {labels[sid]} в {root / relative / 'images'}")
             if len(images) != expected:
                 raise ValueError(f"{root / relative}: ожидалось {expected} пар, найдено {len(images)}")
-            for sid, source in images.items():
+            for index, (sid, source) in enumerate(images.items(), 1):
                 image_name = f"{dataset}_{sid}{source.suffix.lower()}"
                 target = Path("images") / image_name
                 label = Path("labels") / (target.stem + ".txt")
@@ -109,6 +110,8 @@ def prepare(root, destination):
                 fingerprint.update(json.dumps([target.as_posix(), content]).encode())
                 fingerprint.update(hashlib.sha256((stage / target).read_bytes()).digest())
                 records[dataset].append((target, cls))
+                if index % 500 == 0:
+                    print(f"{dataset}: {index}/{expected} пар", flush=True)
             print(f"{dataset}: {len(images)} пар", flush=True)
 
         base = records["base"]
@@ -163,7 +166,7 @@ def prepare(root, destination):
                                     "val": val_list, "test": test_list})
             for sigma in (10, 20):
                 noisy = []
-                for path in test:
+                for index, path in enumerate(test, 1):
                     noisy_path = Path(f"noise_{sigma}/images") / (path.stem + ".png")
                     label_path = Path(f"noise_{sigma}/labels") / (path.stem + ".txt")
                     (stage / noisy_path).parent.mkdir(parents=True, exist_ok=True)
@@ -176,6 +179,8 @@ def prepare(root, destination):
                     Image.fromarray(result).save(stage / noisy_path, compress_level=0)
                     shutil.copyfile(stage / "labels" / (path.stem + ".txt"), stage / label_path)
                     noisy.append(noisy_path)
+                    if index % 150 == 0:
+                        print(f"Фолд {fold}, шум {sigma}: {index}/{len(test)}", flush=True)
                 save_yaml(f"noise_{sigma}", {"train": val_list, "val": val_list,
                                              "test": save_list(f"noise_{sigma}", noisy)})
             print(f"Фолд {fold}: 2160 train / 240 val / 600 test", flush=True)

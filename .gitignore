@@ -5,6 +5,8 @@ __pycache__/
 venv/
 env/
 .ipynb_checkpoints/
+/notebooks/train_yolo_colab.ipynb
+/notebooks/train_yolo_final_colab.ipynb
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
