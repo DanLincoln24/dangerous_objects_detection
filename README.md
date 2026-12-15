@@ -5,9 +5,41 @@
 - `0 firearm` — огнестрельное оружие;
 - `1 cold_weapon` — холодное оружие.
 
-## Данные
+## Данные для локального обучения
 
-Датасеты и исходные ассеты хранятся отдельно от Git. После клонирования восстановите их из облачного хранилища в структуру проекта:
+В клоне репозитория отсутствуют изображения и YOLO-разметка трёх датасетов. Откройте [первую](https://drive.google.com/drive/folders/17H2CQY9PGUOHVrYbZo5pRFg03Sg6GnJ6?usp=sharing), [вторую](https://drive.google.com/drive/folders/1Az394byglVXgxwWaOjbr01FeyxqLhqW2?usp=sharing) и [третью](https://drive.google.com/drive/folders/1yDtdacsNXA3xW9bL3ozC1-hb50tTh5Kg?usp=sharing) папки Google Drive. Сопоставьте каждую папку по названию в интерфейсе Drive.
+
+Из каждой папки скачайте только **`images/` и `labels/`**. Если скачивание даёт ZIP, распакуйте его и поместите эти две вложенные папки непосредственно по следующим путям:
+
+| Папка на Drive | Путь внутри клона | Ожидаемые файлы |
+|---|---|---|
+| `base_dataset_3000` | `data/raw/base_dataset_3000/` | 3 000 JPG и 3 000 TXT |
+| `manual_150` | `data/raw/manual_150/` | 149 JPG, 1 PNG и 150 TXT |
+| `synthetic_3000` | `data/generated/synthetic_3000/` | 3 000 JPG и 3 000 TXT |
+
+У ручного набора сохраните вложенные каталоги внутри `images/`. Выбирайте обычную папку `labels/`. Для обучения можно пропустить маски, вторую разметку, старые YAML, исходные ассеты, метаданные, отчёты и `synthetic_3000_aug25/`. Скрипт подготовки проверит все 6 150 пар и создаст YAML для фолдов. Папка `data/` находится внутри локального клона и исключена из Git.
+
+## Запуск локального обучения
+
+Установите [PyTorch с поддержкой CUDA](https://pytorch.org/get-started/locally/) для своей видеокарты. Из корня репозитория в PowerShell выполните:
+
+```powershell
+python -c "import torch; assert torch.cuda.is_available(), 'CUDA недоступна'"
+python -m pip install -r notebooks/requirements-training.txt
+python notebooks/prepare_training.py
+if ($LASTEXITCODE -ne 0) { throw "Подготовка данных завершилась ошибкой" }
+foreach ($fold in 1..5) {
+    python ("notebooks/train_fold_{0:D2}.py" -f $fold)
+    if ($LASTEXITCODE -ne 0) { throw "Обучение фолда $fold завершилось ошибкой" }
+}
+python notebooks/summarize_training.py
+```
+
+Для основной серии используются Python-скрипты из `notebooks/`. Каждый фолд запускает четыре варианта обучения YOLO26n. Итоги сохраняются в `data/training_runs/summary/`. Настройки GPU, короткий пробный запуск и продолжение после прерывания описаны в [инструкции по обучению](notebooks/TRAINING.md).
+
+## Полная структура данных
+
+Для генерации сцен, аугментации и аудита используется расширенная структура:
 
 ```text
 data/
