@@ -1,0 +1,5 @@
+ultralytics==8.4.47
+numpy
+Pillow
+PyYAML
+matplotlib
