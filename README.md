@@ -37,6 +37,12 @@ python notebooks/summarize_training.py
 
 Для основной серии используются Python-скрипты из `notebooks/`. Каждый фолд запускает четыре варианта обучения YOLO26n. Итоги сохраняются в `data/training_runs/summary/`. Настройки GPU, короткий пробный запуск и продолжение после прерывания описаны в [инструкции по обучению](notebooks/TRAINING.md).
 
+## Результаты экспериментов с изображениями
+
+[Рабочий отчёт по обучению](reports/training_experiments/report.md) содержит пробные запуски, пять фолдов четырёх вариантов и отдельные выгрузки `experiment_reports`. Графики, таблица тестовых метрик и снимок исходных измерений сохранены в `reports/training_experiments/` и доступны без `data/`.
+
+Отчёт пересобирается из локальных результатов командой `python src/report_training.py`. Нужны зависимости `notebooks/requirements-training.txt`, каталоги `data/training_smoke`, `data/training_pilot_b16`, `data/training_pilot_b32_e3`, `data/training_pilot_b16_e15`, `data/experiment_reports`, манифест и списки фолдов из `data/training_prepared`, а также `assets.jsonl`, `scene_plan.jsonl` синтетики и имена изображений базового набора. Для повторной сборки таблиц и производных графиков из сохранённого снимка используйте `python src/report_training.py --snapshot reports/training_experiments/snapshot.json`. Код проверяет полную основную серию и совпадение сохранённых настроек, контрольных сумм данных и начальных весов.
+
 ## Полная структура данных
 
 Для генерации сцен, аугментации и аудита используется расширенная структура:
