@@ -1,8 +1,0 @@
-path: ./base_dataset_3000
-train: images
-val: images
-
-nc: 2
-names:
-  0: firearm
-  1: cold_weapon
