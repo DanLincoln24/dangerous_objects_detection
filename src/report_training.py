@@ -14,8 +14,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-VARIANTS = ('base', 'manual', 'synthetic', 'combined')
-LABELS = ('База', 'Ручное', 'Синтетика', 'Совместное')
+VARIANTS = ('base', 'manual', 'control', 'manual_control', 'synthetic', 'combined')
+LABELS = ('База', 'Ручные', 'С150', 'Ручные + С150', 'С3000', 'Ручные + С3000')
 CONDITIONS = ('clean', 'noise_10', 'noise_20')
 SERIES = 'training_pilot_b16_e15'
 
@@ -75,6 +75,10 @@ def collect(output):
             for image in sorted(path.parent.glob('*.png')):
                 copy_plot(image, f'external_{image.name}')
         external.append(item)
+    for path in sorted((ROOT / 'experiment_reports/training_runs_150').glob('*/training/results.csv')):
+        remember(path)
+        remember(path.with_name('args.yaml'))
+        external.append({'source': path.relative_to(ROOT).as_posix(), 'curve': read_curve(path)})
     manifest = ROOT / 'data/training_prepared/manifest.json'
     remember(manifest)
     config = ROOT / 'data' / SERIES / 'series.json'
@@ -97,6 +101,7 @@ def collect(output):
     provenance['linked_targets'] = len(linked)
     provenance['linked_scenes'] = sum(s['target_id'] in linked for s in scenes)
     overlaps = []
+    subset = None
     all_tests = set()
     for fold in range(1, 6):
         sets = {}
@@ -120,8 +125,24 @@ def collect(output):
                 remember(p)
                 if set(p.read_text().splitlines()) != original_splits[split]:
                     raise ValueError(f'Разбиение оценки отличается в {p}')
-        overlaps.append({'fold': fold, **{split: sum(linked.get(s['target_id']) in ids for s in scenes)
-                                        for split, ids in sets.items() if split in ('val', 'test')}})
+        for variant in ('control', 'manual_control'):
+            p = ROOT / f'data/{SERIES}/fold_{fold:02}/{variant}/train.txt'
+            remember(p)
+            ids = {Path(x).stem.removeprefix('synthetic_') for x in p.read_text().splitlines()
+                   if Path(x).name.startswith('synthetic_')}
+            if len(ids) != 150 or (subset is not None and ids != subset):
+                raise ValueError(f'Состав 150 сцен отличается в {p}')
+            subset = ids
+        small = [s for s in scenes if s['id'] in subset]
+        if len(small) != 150 or sum(s['class_id'] == 0 for s in small) != 75:
+            raise ValueError('Не удалось подтвердить баланс 150 сцен')
+        row = {'fold': fold}
+        for split in ('val', 'test'):
+            for prefix, pool in (('', scenes), ('small_', small)):
+                row[prefix + split] = sum(linked.get(s['target_id']) in sets[split] for s in pool)
+        overlaps.append(row)
+    provenance['small_ids'] = sorted(subset)
+    provenance['small_linked'] = sum(s['target_id'] in linked for s in small)
     if len(all_tests) != 3000:
         raise ValueError('Тестовые фолды должны покрывать 3000 уникальных фото')
     provenance['overlaps'] = overlaps
@@ -140,8 +161,8 @@ def table(headers, rows):
 def build(data, out):
     main = sorted([r for r in data['records'] if r['series'] == SERIES],
                   key=lambda r: (r['fold'], VARIANTS.index(r['variant'])))
-    if {(r['fold'], r['variant']) for r in main} != {(f, v) for f in range(1, 6) for v in VARIANTS}:
-        raise ValueError('Ожидалась полная серия из 20 запусков')
+    if len(main) != 30 or {(r['fold'], r['variant']) for r in main} != {(f, v) for f in range(1, 6) for v in VARIANTS}:
+        raise ValueError('Ожидалась полная серия из 30 запусков')
     if any(len(r['curve']) != 15 or r['settings']['batch'] != 16 for r in main):
         raise ValueError('Основная серия должна содержать 15 эпох с batch 16')
     for r in main:
@@ -157,40 +178,40 @@ def build(data, out):
 
     def summary(v, condition='clean', metric='map50_95'):
         x = values(v, condition, metric)
-        return f'{mean(x):.3f} ± {stdev(x):.3f}'
+        return f'{mean(x):.4f} ± {stdev(x):.4f}'
 
     def savefig(name):
         plt.savefig(out / 'figures' / name, dpi=170, bbox_inches='tight')
         plt.close()
 
     plt.rcParams.update({'font.size': 10, 'axes.spines.top': False, 'axes.spines.right': False})
-    colors = plt.get_cmap('tab10').colors[:4]
+    colors = plt.get_cmap('tab10').colors[:len(VARIANTS)]
     fig, axes = plt.subplots(1, 3, figsize=(13, 4), sharey=True)
     for ax, condition, title in zip(axes, CONDITIONS, ('Чистый тест', 'Шум σ=10', 'Шум σ=20')):
         for i, v in enumerate(VARIANTS):
             x = values(v, condition)
             ax.errorbar(i, mean(x), yerr=stdev(x), fmt='o', color=colors[i], capsize=5)
             ax.scatter(np.linspace(i-.08, i+.08, 5), x, color=colors[i], alpha=.5, s=18)
-        ax.set(title=title, xticks=range(4), xticklabels=LABELS, ylim=(.35,.75))
-        ax.tick_params(axis='x', rotation=25)
+        ax.set(title=title, xticks=range(len(VARIANTS)), xticklabels=LABELS, ylim=(.35,.75))
+        ax.tick_params(axis='x', rotation=48)
         ax.grid(axis='y', alpha=.2)
     axes[0].set_ylabel('mAP50–95, среднее ± SD и отдельные фолды')
     fig.tight_layout()
     savefig('quality.png')
 
     fig, axes = plt.subplots(1, 3, figsize=(13, 4), sharey=True)
-    for ax, condition in zip(axes, CONDITIONS):
+    for ax, condition, title in zip(axes, CONDITIONS, ('Чистый тест', 'Шум σ=10', 'Шум σ=20')):
         for v, label, color in zip(VARIANTS[1:], LABELS[1:], colors[1:]):
             ax.plot(range(1,6), 100*(np.array(values(v,condition))-values('base',condition)),
                     marker='o', label=label, color=color)
         ax.axhline(0, color='gray', linewidth=1)
-        ax.set(title=condition, xlabel='Фолд', xticks=range(1,6))
+        ax.set(title=title, xlabel='Фолд', xticks=range(1,6))
     axes[0].set_ylabel('Прирост mAP50–95 относительно базы, п.п.')
-    axes[-1].legend()
+    axes[-1].legend(loc='center left', bbox_to_anchor=(1, .5))
     fig.tight_layout()
     savefig('paired_deltas.png')
 
-    fig, axes = plt.subplots(2, 2, figsize=(11, 7), sharex=True, sharey=True)
+    fig, axes = plt.subplots(2, 3, figsize=(14, 7), sharex=True, sharey=True)
     for ax, v, label, color in zip(axes.flat, VARIANTS, LABELS, colors):
         curves = np.array([[x['metrics/mAP50-95(B)'] for x in r['curve']] for r in groups[v]])
         for x in curves:
@@ -200,20 +221,21 @@ def build(data, out):
     fig.tight_layout()
     savefig('learning.png')
 
-    fig, axes = plt.subplots(1, 3, figsize=(13, 4))
-    for ax, loss in zip(axes, ('box_loss', 'cls_loss', 'dfl_loss')):
-        for v, label, color in zip(VARIANTS,LABELS,colors):
-            for split, style in [('train','-'),('val','--')]:
-                curve = np.mean([[x[f'{split}/{loss}'] for x in r['curve']] for r in groups[v]],axis=0)
-                ax.plot(range(1,16),curve,style,color=color,label=f'{label}, {split}')
-        ax.set(title=loss,xlabel='Эпоха',ylabel='Средняя ошибка по пяти фолдам')
-    axes[-1].legend(fontsize=7)
-    fig.tight_layout()
+    fig, axes = plt.subplots(2, 3, figsize=(13, 7), sharex=True)
+    for row, split in zip(axes, ('train', 'val')):
+        for ax, loss in zip(row, ('box_loss', 'cls_loss', 'dfl_loss')):
+            for v, label, color in zip(VARIANTS, LABELS, colors):
+                curve = np.mean([[x[f'{split}/{loss}'] for x in r['curve']] for r in groups[v]], axis=0)
+                ax.plot(range(1, 16), curve, color=color, label=label)
+            ax.set(title=f'{split} / {loss}', xlabel='Эпоха', ylabel='Средняя ошибка по пяти фолдам')
+    fig.legend(*axes[0, 0].get_legend_handles_labels(), loc='lower center', ncol=6)
+    fig.tight_layout(rect=(0, .06, 1, 1))
     savefig('losses.png')
 
     fig, axes = plt.subplots(1, 2, figsize=(11, 4))
     for cls, ax, title in zip(('0','1'), axes, ('Огнестрельное оружие','Холодное оружие')):
         x = [[r['metrics']['scores']['clean']['classes'][cls]['ap50_95'] for r in groups[v]] for v in VARIANTS]
+        ax.tick_params(axis='x', rotation=35)
         ax.bar(LABELS,[mean(a) for a in x],yerr=[stdev(a) for a in x],color=colors,capsize=4)
         ax.set(title=title,ylabel='AP50–95, среднее ± SD',ylim=(0,1))
     fig.tight_layout()
@@ -222,12 +244,19 @@ def build(data, out):
     fig, axes = plt.subplots(1, 2, figsize=(11, 4))
     for ax, field, title in zip(axes, ('training_seconds','peak_reserved_gib'), ('Время обучения, мин','Пик зарезервированной VRAM, ГиБ')):
         x = [[r['metrics']['resources'][field] / (60 if field=='training_seconds' else 1) for r in groups[v]] for v in VARIANTS]
+        ax.tick_params(axis='x', rotation=35)
         ax.bar(LABELS,[mean(a) for a in x],yerr=[stdev(a) for a in x],color=colors,capsize=4)
         ax.set(ylabel=title)
     fig.tight_layout()
     savefig('resources.png')
 
-    fig, axes = plt.subplots(1, 2, figsize=(12, 4))
+    def source_label(e):
+        path = Path(e['source'])
+        if 'training_runs_150' in path.parts:
+            return 'Colab, ' + ('Ручные + С150' if 'manual' in path.parent.parent.name else 'С150')
+        return path.parent.name + '/' + path.name
+
+    fig, axes = plt.subplots(1, 2, figsize=(13, 4))
     for r in data['records']:
         if r['series']==SERIES and (r['fold']!=1 or r['variant']!='base'):
             continue
@@ -236,7 +265,7 @@ def build(data, out):
     for e in data['external']:
         if 'intermediate' in e['source']:
             continue
-        axes[1].plot([x['epoch'] for x in e['curve']], [x['metrics/mAP50-95(B)'] for x in e['curve']],label=Path(e['source']).parent.name)
+        axes[1].plot([x['epoch'] for x in e['curve']], [x['metrics/mAP50-95(B)'] for x in e['curve']],label=source_label(e))
     for ax,title in zip(axes,('Локальные пробы, первый фолд','Выгрузка experiment_reports')):
         ax.set(title=title,xlabel='Эпоха',ylabel='mAP50–95 на валидации')
         ax.legend(fontsize=7)
@@ -285,14 +314,26 @@ def build(data, out):
     ext_rows=[]
     for e in data['external']:
         best=max(e['curve'],key=lambda x:x['metrics/mAP50-95(B)'])
-        ext_rows.append([Path(e['source']).parent.name+'/'+Path(e['source']).name,len(e['curve']),int(best['epoch']),f'{best["metrics/mAP50-95(B)"]:.3f}',
+        ext_rows.append([source_label(e),len(e['curve']),int(best['epoch']),f'{best["metrics/mAP50-95(B)"]:.3f}',
                          f'{e["metrics"]["scores"]["clean"]["map50_95"]:.3f}' if 'metrics' in e else 'нет'])
     external_table=table(['Выгрузка','Эпох в CSV','Лучшая эпоха','mAP50–95 на валидации','mAP50–95 на чистом тесте'],ext_rows)
     best_epochs=[int(max(r['curve'],key=lambda x:x['metrics/mAP50-95(B)'])['epoch']) for r in main]
-    overlap_table=table(['Фолд','Сцен с источником из val','Сцен с источником из test'],
-                        [[x['fold'],x['val'],x['test']] for x in data['provenance']['overlaps']])
+    overlap_table = table(['Фолд', 'С150, val', 'С150, test', 'С3000, val', 'С3000, test'],
+                          [[x['fold'], x['small_val'], x['small_test'], x['val'], x['test']]
+                           for x in data['provenance']['overlaps']])
+    comparisons = []
+    for left, right in [('manual', 'control'), ('manual_control', 'manual'),
+                        ('synthetic', 'control'), ('combined', 'manual_control')]:
+        label = ' минус '.join(LABELS[VARIANTS.index(v)] for v in (left, right))
+        row = [label]
+        for condition in CONDITIONS:
+            diffs = [100 * (a - b) for a, b in zip(values(left, condition), values(right, condition))]
+            row.append(f'{mean(diffs):+.2f} ({sum(d > 0 for d in diffs)}/5)')
+        comparisons.append(row)
+    contrast_table = table(['Разность, п.п.', 'Чистый тест', 'σ=10', 'σ=20'], comparisons)
+    pr_links = ', '.join(f'[{label}](figures/fold_01_{v}_pr.png)' for v, label in zip(VARIANTS, LABELS))
     class_table=table(['Вариант','Огнестрельное, AP50–95','Холодное, AP50–95'],
-                      [[label]+[f'{mean(x):.3f} ± {stdev(x):.3f}' for x in
+                      [[label]+[f'{mean(x):.4f} ± {stdev(x):.4f}' for x in
                                 [[r['metrics']['scores']['clean']['classes'][c]['ap50_95'] for r in groups[v]]
                                  for c in ('0','1')]] for v,label in zip(VARIANTS,LABELS)])
     plot_index=table(['Фолд']+list(LABELS),
@@ -305,20 +346,24 @@ def build(data, out):
         raise ValueError('Промежуточная выгрузка не совпадает с началом основного CSV')
     text=f'''# Эксперименты с изображениями и обучение YOLO26n
 
-Рабочий отчёт по выборке изображений, пробным запускам и основной серии из 20 обучений. Срез подготовлен по сохранённым результатам 16 декабря 2026 года. Среднее mAP50–95 на чистом тесте составило 0,622 для базы и 0,630 для ручного обогащения. Прирост мал и меняется между фолдами. При сильном шуме синтетика уступает базе.
+На чистом тесте наибольший средний mAP50–95 дали 150 ручных фото (0,6301). При том же числе добавленных изображений 150 синтетических сцен дали 0,6230, база без пополнения — 0,6222. При сильном шуме (σ=20) лучший средний результат у сочетания 150 ручных фото и 150 сцен (0,5275). Все оценки получены на пяти фолдах. Разброс между фолдами ограничивает выводы о преимуществе одного варианта.
 
 ## Данные и протокол
 
 Базовый набор содержит 3 000 фото, по 1 500 на каждый класс. Ручное пополнение содержит 150 фото, синтетическое — 3 000 сцен. Класс 0 соответствует огнестрельному оружию, класс 1 — холодному. Скрипт подготовки проверил пары изображений и меток и исправил {len(data['manifest']['repaired_jpeg'])} JPEG в рабочих копиях. Список исправлений и контрольная сумма данных сохранены в [снимке исходных результатов](snapshot.json).
 
-В каждом из пяти фолдов выделены 2 160 исходных фото для обучения, 240 для валидации и 600 для теста. Тест содержит по 300 фото каждого класса. Разбиение стратифицировано по классу и выполняется по отдельным изображениям. Каждое базовое фото входит в тест ровно одного фолда. Четыре варианта внутри фолда используют одинаковые val и test.
+В каждом из пяти фолдов выделены 2 160 исходных фото для обучения, 240 для валидации и 600 для теста. Тест содержит по 300 фото каждого класса. Разбиение стратифицировано по классу и выполняется по отдельным изображениям. Каждое базовое фото входит в тест ровно одного фолда. Все шесть вариантов внутри фолда используют одинаковые val и test.
 
 | Вариант | Исходные train | Ручные | Синтетика | Всего train | Батчей за эпоху при batch 16 |
 | --- | --- | --- | --- | --- | --- |
 | База | 2160 | 0 | 0 | 2160 | 135 |
-| Ручное | 2160 | 150 | 0 | 2310 | 145 |
-| Синтетика | 2160 | 0 | 3000 | 5160 | 323 |
-| Совместное | 2160 | 150 | 3000 | 5310 | 332 |
+| Ручные | 2160 | 150 | 0 | 2310 | 145 |
+| С150 | 2160 | 0 | 150 | 2310 | 145 |
+| Ручные + С150 | 2160 | 150 | 150 | 2460 | 154 |
+| С3000 | 2160 | 0 | 3000 | 5160 | 323 |
+| Ручные + С3000 | 2160 | 150 | 3000 | 5310 | 332 |
+
+С150 включает по 75 сцен каждого класса из С3000. Во всех пяти фолдах оба варианта с С150 используют одни и те же сцены. В файле scores.csv им соответствуют control и manual_control. Варианты с С3000 обозначены как synthetic и combined.
 
 Основная серия использует YOLO26n с одинаковыми начальными предобученными весами, 15 эпох, batch 16, размер входа 640, AdamW и начальный learning rate 0,001. Seed равен 47. Включены AMP и deterministic, число workers равно 2. Окружение — Ultralytics {data['config']['ultralytics']}, PyTorch {data['config']['torch']}, Python 3.13.17, NVIDIA GeForce RTX 4050 Laptop GPU с 6 ГиБ VRAM. Параметры каждого запуска включены в снимок.
 
@@ -338,11 +383,13 @@ Batch 32 потребовал примерно на 1,9 ГиБ больше за
 
 {external_table}
 
-Значения всех столбцов results_intermediate_37.csv совпадают с первыми 37 эпохами 50-эпохового base. Выгрузка отражает промежуточное состояние того же прогона. Для ручного варианта сохранена только кривая за 21 эпоху, итоговых тестовых метрик нет.
+Значения всех столбцов results_intermediate_37.csv совпадают с первыми 37 эпохами 50-эпохового base. Выгрузка отражает промежуточное состояние того же прогона. Для ручного варианта в этой выгрузке сохранена только кривая за 21 эпоху, итоговых тестовых метрик нет.
 
 50-эпоховый base имеет mAP50–95=0,639 на чистом тесте, mAP50=0,852 и время обучения 56,7 минуты. Лучшая валидация получена на эпохе 45. Выгрузка не содержит settings.json, args.yaml, списков разбиения, контрольных сумм данных и начальных весов. Батч, оборудование и полное совпадение протокола с основной серией по этим файлам подтвердить нельзя. Разницу с 15-эпоховым base первого фолда нельзя целиком приписать числу эпох. Тесты с шумом в этой выгрузке отсутствуют.
 
 Исходные рисунки этой выгрузки сохранены в каталоге отчёта, в том числе [PR-кривая](figures/external_BoxPR_curve.png) и [матрица ошибок](figures/external_confusion_matrix_normalized.png). Их условия оценки восстанавливаются лишь частично.
+
+[Два запуска Colab](../training_runs_150/) на первом фолде содержат только результаты валидации. В основную серию вошли 30 локальных запусков с тестовыми метриками. Результаты Colab в средние по фолдам не входят.
 
 ## Основная серия на чистом тесте
 
@@ -368,23 +415,27 @@ Batch 32 потребовал примерно на 1,9 ГиБ больше за
 
 {noise_table}
 
-Среднее качество ручного варианта при σ=20 выше базы, но разброс по фолдам также больше. Синтетический и совместный варианты в среднем уступают базе при σ=20. Вывод первых двух фолдов о преимуществе базы при шуме не распространяется автоматически на всю серию.
+Добавление С150 к ручным фото повысило средний mAP50–95 на 0,05 п.п. при σ=10 и на 0,57 п.п. при σ=20. При каждом уровне шума прирост наблюдался лишь на двух фолдах из пяти. В таблице ниже из результата первого варианта вычтен результат второго на том же фолде. В скобках указано число фолдов с положительной разностью.
+
+{contrast_table}
+
+При замене 150 синтетических сцен на 3 000 средний mAP50–95 на чистом тесте вырос в обеих парах. При σ=20 он снизился в обеих парах. Без ручных фото при σ=20 результат снизился на всех пяти фолдах, в среднем на 3,27 п.п. Вместе с объёмом данных менялось число вызовов оптимизатора.
 
 ![Качество по классам на чистом тесте](figures/classes.png)
 
 {class_table}
 
-Холодное оружие имеет более низкий AP50–95 во всех четырёх вариантах. Все метрики по классам для каждого фолда и условия сохранены в snapshot.json. Нормализованные матрицы ошибок всех 20 запусков приведены ниже. Эти рисунки относятся к оценке выбранных весов на чистом тесте.
+Холодное оружие имеет более низкий AP50–95 во всех шести вариантах. Все метрики по классам для каждого фолда и условия сохранены в snapshot.json. Нормализованные матрицы ошибок всех 30 запусков приведены ниже. Эти рисунки относятся к оценке выбранных весов на чистом тесте.
 
 {plot_index}
 
-Для первого фолда сохранены PR-кривые [базы](figures/fold_01_base_pr.png), [ручного](figures/fold_01_manual_pr.png), [синтетического](figures/fold_01_synthetic_pr.png) и [совместного](figures/fold_01_combined_pr.png) вариантов.
+PR-кривые первого фолда для каждого варианта доступны по ссылкам {pr_links}.
 
 ## Кривые обучения и вычислительные затраты
 
 ![Валидация по эпохам, тонкие линии обозначают фолды](figures/learning.png)
 
-У {sum(e==15 for e in best_epochs)} из 20 моделей лучшая валидационная mAP50–95 достигнута на последней эпохе. Это ограничивает вывод о сходимости при бюджете 15 эпох. Тонкие линии показывают отдельные фолды, толстая линия — среднее.
+У {sum(e==15 for e in best_epochs)} из 30 моделей лучшая валидационная mAP50–95 достигнута на последней эпохе. Это ограничивает вывод о сходимости при бюджете 15 эпох. Тонкие линии показывают отдельные фолды, толстая линия — среднее.
 
 ![Средние train и val ошибки по пяти фолдам](figures/losses.png)
 
@@ -396,11 +447,11 @@ Batch 32 потребовал примерно на 1,9 ГиБ больше за
 
 ![Ресурсы основной серии, среднее и SD](figures/resources.png)
 
-Синтетические варианты выполняют больше батчей и вызовов оптимизатора за одинаковое число эпох. Этот эксперимент сравнивает обучение при общем числе эпох и общих гиперпараметрах. Контроль с добавлением 150 синтетических сцен не запускался, поэтому влияние способа пополнения смешано с влиянием его объёма и вычислительных затрат.
+При сравнении ручного пополнения с С150 объём обучения совпадает. В обоих случаях модель обрабатывает 145 батчей за эпоху. На чистом тесте средняя разница составила 0,71 п.п. в пользу ручных фото. С3000 требует 323 батча за эпоху, поэтому одинаковое число эпох здесь уже не означает одинаковые вычислительные затраты.
 
 ## Ограничения выборки
 
-По ID исходных Open Images в базе найдены источники {data['provenance']['linked_targets']} целевых вырезок, использованных в {data['provenance']['linked_scenes']} синтетических сценах. Все сцены включены в train каждого синтетического варианта по принятому допущению. Ниже указано количество сцен, чьи целевые вырезки связаны с реальными фото val или test соответствующего фолда.
+По ID исходных Open Images в базе найдены источники {data['provenance']['linked_targets']} целевых вырезок. Они встречаются в {data['provenance']['small_linked']} из 150 сцен С150 и в {data['provenance']['linked_scenes']} из 3 000 сцен С3000. По принятому допущению такие сцены оставлены в обучении. Таблица показывает, у скольких сцен исходное фото вырезки попало в валидацию или тест того же фолда.
 
 {overlap_table}
 

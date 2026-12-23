@@ -39,7 +39,7 @@ python notebooks/summarize_training.py
 
 ## Результаты экспериментов с изображениями
 
-[Рабочий отчёт по обучению](experiment_reports/training_experiments/report.md) содержит пробные запуски, пять фолдов четырёх вариантов и отдельные выгрузки. Графики, таблица тестовых метрик и снимок исходных измерений сохранены в `experiment_reports/training_experiments/` и доступны без `data/`.
+[Рабочий отчёт по обучению](experiment_reports/training_experiments/report.md) содержит пробные запуски, пять фолдов шести вариантов и отдельные выгрузки. Графики, таблица тестовых метрик и снимок исходных измерений сохранены в `experiment_reports/training_experiments/` и доступны без `data/`.
 
 Графики, метрики по эпохам и параметры двух дополнительных прогонов с 150 синтетическими сценами лежат в [experiment_reports/training_runs_150/](experiment_reports/training_runs_150/). Скрипт для Colab находится в [notebooks/train_colab_150.py](notebooks/train_colab_150.py).
 
@@ -53,9 +53,9 @@ foreach ($fold in 1..5) {
 python notebooks/summarize_training.py --runs data/training_pilot_b16_e15 --all-variants
 ```
 
-Сводка шести вариантов сохраняется в `data/training_pilot_b16_e15/summary/`. Для полного сравнения нужны также 20 основных запусков в том же каталоге серии.
+Сводка шести вариантов сохраняется в `data/training_pilot_b16_e15/summary/`. Для полного сравнения нужны также 20 основных запусков в том же каталоге серии. Рабочий отчёт `src/report_training.py` включает все 30 локальных запусков и отдельно показывает валидацию двух запусков Colab.
 
-Отчёт пересобирается из локальных результатов командой `python src/report_training.py`. Нужны зависимости `notebooks/requirements-training.txt`, каталоги `data/training_smoke`, `data/training_pilot_b16`, `data/training_pilot_b32_e3`, `data/training_pilot_b16_e15`, сохранённые выгрузки в `experiment_reports/fold_01_2026-12-15/`, манифест и списки фолдов из `data/training_prepared`, а также `assets.jsonl`, `scene_plan.jsonl` синтетики и имена изображений базового набора. Для повторной сборки таблиц и производных графиков из сохранённого снимка используйте `python src/report_training.py --snapshot experiment_reports/training_experiments/snapshot.json`. Код проверяет полную основную серию и совпадение сохранённых настроек, контрольных сумм данных и начальных весов.
+Отчёт пересобирается из локальных результатов командой `python src/report_training.py`. Нужны зависимости `notebooks/requirements-training.txt`, каталоги `data/training_smoke`, `data/training_pilot_b16`, `data/training_pilot_b32_e3`, `data/training_pilot_b16_e15`, сохранённые выгрузки в `experiment_reports/fold_01_2026-12-15/`, выгрузки Colab в `experiment_reports/training_runs_150/`, манифест и списки фолдов из `data/training_prepared`, а также `assets.jsonl`, `scene_plan.jsonl` синтетики и имена изображений базового набора. Для повторной сборки таблиц и производных графиков из сохранённого снимка используйте `python src/report_training.py --snapshot experiment_reports/training_experiments/snapshot.json`. Код проверяет полную основную серию и совпадение сохранённых настроек, контрольных сумм данных и начальных весов.
 
 ## Полная структура данных
 
