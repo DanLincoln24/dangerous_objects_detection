@@ -39,9 +39,11 @@ python notebooks/summarize_training.py
 
 ## Результаты экспериментов с изображениями
 
-[Рабочий отчёт по обучению](reports/training_experiments/report.md) содержит пробные запуски, пять фолдов четырёх вариантов и отдельные выгрузки `experiment_reports`. Графики, таблица тестовых метрик и снимок исходных измерений сохранены в `reports/training_experiments/` и доступны без `data/`.
+[Рабочий отчёт по обучению](experiment_reports/training_experiments/report.md) содержит пробные запуски, пять фолдов четырёх вариантов и отдельные выгрузки. Графики, таблица тестовых метрик и снимок исходных измерений сохранены в `experiment_reports/training_experiments/` и доступны без `data/`.
 
-Отчёт пересобирается из локальных результатов командой `python src/report_training.py`. Нужны зависимости `notebooks/requirements-training.txt`, каталоги `data/training_smoke`, `data/training_pilot_b16`, `data/training_pilot_b32_e3`, `data/training_pilot_b16_e15`, `data/experiment_reports`, манифест и списки фолдов из `data/training_prepared`, а также `assets.jsonl`, `scene_plan.jsonl` синтетики и имена изображений базового набора. Для повторной сборки таблиц и производных графиков из сохранённого снимка используйте `python src/report_training.py --snapshot reports/training_experiments/snapshot.json`. Код проверяет полную основную серию и совпадение сохранённых настроек, контрольных сумм данных и начальных весов.
+Графики, метрики по эпохам и параметры двух дополнительных прогонов с 150 синтетическими сценами лежат в [experiment_reports/training_runs_150/](experiment_reports/training_runs_150/). Скрипт для Colab находится в [notebooks/train_colab_150.py](notebooks/train_colab_150.py).
+
+Отчёт пересобирается из локальных результатов командой `python src/report_training.py`. Нужны зависимости `notebooks/requirements-training.txt`, каталоги `data/training_smoke`, `data/training_pilot_b16`, `data/training_pilot_b32_e3`, `data/training_pilot_b16_e15`, сохранённые выгрузки в `experiment_reports/fold_01_2026-12-15/`, манифест и списки фолдов из `data/training_prepared`, а также `assets.jsonl`, `scene_plan.jsonl` синтетики и имена изображений базового набора. Для повторной сборки таблиц и производных графиков из сохранённого снимка используйте `python src/report_training.py --snapshot experiment_reports/training_experiments/snapshot.json`. Код проверяет полную основную серию и совпадение сохранённых настроек, контрольных сумм данных и начальных весов.
 
 ## Полная структура данных
 

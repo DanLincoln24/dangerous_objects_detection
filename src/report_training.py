@@ -65,7 +65,7 @@ def collect(output):
                 if run.parent.name == 'fold_01':
                     copy_plot(run / 'evaluation/clean/BoxPR_curve.png', f'fold_01_{run.name}_pr.png')
     external = []
-    for path in sorted((ROOT / 'data/experiment_reports').rglob('*.csv')):
+    for path in sorted((ROOT / 'experiment_reports').glob('fold_*/**/*.csv')):
         remember(path)
         item = {'source': path.relative_to(ROOT).as_posix(), 'curve': read_curve(path)}
         metric = path.parent / 'metrics.json'
@@ -342,7 +342,7 @@ Batch 32 потребовал примерно на 1,9 ГиБ больше за
 
 50-эпоховый base имеет mAP50–95=0,639 на чистом тесте, mAP50=0,852 и время обучения 56,7 минуты. Лучшая валидация получена на эпохе 45. Выгрузка не содержит settings.json, args.yaml, списков разбиения, контрольных сумм данных и начальных весов. Батч, оборудование и полное совпадение протокола с основной серией по этим файлам подтвердить нельзя. Разницу с 15-эпоховым base первого фолда нельзя целиком приписать числу эпох. Тесты с шумом в этой выгрузке отсутствуют.
 
-Исходные рисунки этой выгрузки сохранены в reports, в том числе [PR-кривая](figures/external_BoxPR_curve.png) и [матрица ошибок](figures/external_confusion_matrix_normalized.png). Их условия оценки восстанавливаются лишь частично.
+Исходные рисунки этой выгрузки сохранены в каталоге отчёта, в том числе [PR-кривая](figures/external_BoxPR_curve.png) и [матрица ошибок](figures/external_confusion_matrix_normalized.png). Их условия оценки восстанавливаются лишь частично.
 
 ## Основная серия на чистом тесте
 
@@ -419,7 +419,7 @@ Batch 32 потребовал примерно на 1,9 ГиБ больше за
 Повторная сборка таблиц и производных графиков из сохранённого снимка выполняется отдельно. Исходные скопированные рисунки уже входят в каталог отчёта.
 
 ```powershell
-.\\.venv\\Scripts\\python.exe src/report_training.py --snapshot reports/training_experiments/snapshot.json
+.\\.venv\\Scripts\\python.exe src/report_training.py --snapshot experiment_reports/training_experiments/snapshot.json
 ```
 
 Код протокола находится в notebooks/prepare_training.py и notebooks/training_common.py. Редактуру текста выполнил Codex с использованием локальных проверок навыка Zero Slop. Фактические выводы относятся к описанной выборке и режиму обучения.
@@ -431,7 +431,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--snapshot',type=Path)
     args=parser.parse_args()
-    output=ROOT/'reports/training_experiments'
+    output=ROOT/'experiment_reports/training_experiments'
     (output/'figures').mkdir(parents=True,exist_ok=True)
     data=read_json(args.snapshot) if args.snapshot else collect(output)
     build(data,output)
