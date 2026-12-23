@@ -18,8 +18,8 @@ def save_table(path, rows):
         writer.writerows(rows)
 
 
-def summarize(runs, include_control):
-    variants = VARIANTS[:5 if include_control else 4]
+def summarize(runs, include_control, all_variants=False):
+    variants = VARIANTS if all_variants else VARIANTS[:5 if include_control else 4]
     output = runs / "summary"
     output.mkdir(exist_ok=True)
     rows, classes, resources, missing = [], [], [], []
@@ -101,5 +101,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runs", type=Path, default=RUNS_DIR)
     parser.add_argument("--control", action="store_true")
+    parser.add_argument("--all-variants", action="store_true", help="Свести все шесть вариантов")
     args = parser.parse_args()
-    summarize(args.runs.resolve(), args.control)
+    summarize(args.runs.resolve(), args.control, args.all_variants)

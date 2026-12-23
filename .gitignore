@@ -49,3 +49,14 @@ Thumbs.db
 desktop.ini
 AGENTS.md
 *.pt
+
+# Local Label Studio transfer files
+/load_annotations_annotator2.ps1
+/label_studio_tasks_project3.json
+
+# Local Colab archives and training previews.
+/experiment_reports/training_runs_150-*.zip
+/experiment_reports/training_runs_150/**/weights/
+/experiment_reports/training_runs_150/**/train_batch*.jpg
+/experiment_reports/training_runs_150/**/val_batch*.jpg
+/experiment_reports/training_runs_150/**/labels.jpg
