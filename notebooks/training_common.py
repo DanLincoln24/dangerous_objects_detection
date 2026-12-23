@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "data" / "training_prepared"
 RUNS_DIR = ROOT / "data" / "training_runs"
 SEED = 47
-VARIANTS = ("base", "manual", "synthetic", "combined", "control")
+VARIANTS = ("base", "manual", "synthetic", "combined", "control", "manual_control")
 CONDITIONS = ("clean", "noise_10", "noise_20")
 
 
@@ -26,6 +26,22 @@ def write_json(path, content):
     temporary.replace(path)
 
 
+def prepare_manual_control(folder):
+    import yaml
+
+    def paths(name):
+        return set((folder / f"train_{name}.txt").read_text(encoding="utf-8").splitlines())
+
+    base, manual, control = paths("base"), paths("manual"), paths("control")
+    if len(base) != 2160 or manual & control != base or len(manual) != 2310 or len(control) != 2310:
+        raise ValueError(f"Проверьте состав train для {folder}")
+    target = folder / "train_manual_control.txt"
+    target.write_text("\n".join(sorted(manual | control)) + "\n", encoding="utf-8")
+    config = yaml.safe_load((folder / "control.yaml").read_text(encoding="utf-8"))
+    config["train"] = f"{folder.name}/{target.name}"
+    (folder / "manual_control.yaml").write_text(yaml.safe_dump(config), encoding="utf-8")
+
+
 def run_fold(fold, device=0):
     parser = argparse.ArgumentParser(description=f"Обучение YOLO26n, фолд {fold}")
     parser.add_argument("--data", type=Path, default=DATA_DIR)
@@ -34,8 +50,10 @@ def run_fold(fold, device=0):
     parser.add_argument("--batch", type=int, default=8)
     parser.add_argument("--epochs", type=int, default=50)
     parser.add_argument("--workers", type=int, default=2)
-    parser.add_argument("--control", action="store_true", help="Добавить вариант база + 150 синтетических")
-    parser.add_argument("--variant", choices=VARIANTS, help="Запустить только указанный вариант")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--control", action="store_true", help="Добавить вариант база + 150 синтетических")
+    selection.add_argument("--variant", choices=VARIANTS, help="Запустить только указанный вариант")
+    selection.add_argument("--extra-150", action="store_true", help="Только два варианта со 150 синтетическими сценами")
     args = parser.parse_args()
     if args.batch < 1 or args.epochs < 1 or min(args.device, args.workers) < 0:
         parser.error("Нужны положительные batch/epochs и неотрицательные device/workers")
@@ -75,6 +93,10 @@ def run_fold(fold, device=0):
     write_json(config_path, configuration)
 
     variants = [args.variant] if args.variant else VARIANTS[:5 if args.control else 4]
+    if args.extra_150:
+        variants = ("control", "manual_control")
+    if "manual_control" in variants:
+        prepare_manual_control(fold_data)
     for variant in variants:
         run = series / fold_data.name / variant
         run.mkdir(parents=True, exist_ok=True)

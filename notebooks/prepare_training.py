@@ -132,6 +132,7 @@ def prepare(root, destination):
             "synthetic": [p for p, _ in records["synthetic"]],
             "combined": [p for key in ("manual", "synthetic") for p, _ in records[key]],
             "control": control,
+            "manual_control": [p for p, _ in records["manual"]] + control,
         }
 
         for fold in range(1, 6):
